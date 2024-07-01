@@ -1,0 +1,62 @@
+"""
+测试用例智能系统 - 配置文件
+基于 LangChain + MCP + RAG + Ollama
+"""
+
+from pydantic_settings import BaseSettings
+from typing import List, Optional
+
+
+class Settings(BaseSettings):
+    # ==================== 应用配置 ====================
+    APP_NAME: str = "TestCase RAG System"
+    APP_VERSION: str = "1.0.0"
+    DEBUG: bool = True
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+
+    # ==================== Ollama 配置 ====================
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    # 对话/生成模型（推荐 qwen2.5:7b 或 llama3.1:8b）
+    OLLAMA_LLM_MODEL: str = "qwen3:0.6b"  # 可改为 qwen2.5:7b（需先 ollama pull）
+    # Embedding 模型（本地 sentence-transformers，不走 Ollama）
+    EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    # Ollama Embedding 模型（可选，使用 nomic-embed-text 等）
+    OLLAMA_EMBED_MODEL: str = "nomic-embed-text"
+
+    # ==================== 向量数据库配置 ====================
+    CHROMA_PERSIST_DIR: str = "./data/vectordb/chroma"
+    FAISS_INDEX_DIR: str = "./data/vectordb/faiss"
+    COLLECTION_NAME: str = "testcase_collection"
+    VECTOR_DIM: int = 384  # all-MiniLM-L6-v2 维度
+
+    # ==================== RAG 配置 ====================
+    CHUNK_SIZE: int = 500
+    CHUNK_OVERLAP: int = 50
+    TOP_K_RETRIEVAL: int = 5
+    SCORE_THRESHOLD: float = 0.3
+
+    # ==================== 测试用例生成配置 ====================
+    MAX_TESTCASES_PER_REQUEST: int = 20
+    DEFAULT_LANGUAGE: str = "zh-CN"  # 测试用例语言
+
+    # ==================== MCP 配置 ====================
+    MCP_SERVER_NAME: str = "testcase-mcp-server"
+    MCP_SERVER_HOST: str = "localhost"
+    MCP_SERVER_PORT: int = 9000
+
+    # ==================== 文件路径 ====================
+    DATA_DIR: str = "./data"
+    SAMPLE_DIR: str = "./data/samples"
+    UPLOAD_DIR: str = "./data/uploads"
+    EXPORT_DIR: str = "./data/exports"
+
+    # ==================== CORS ====================
+    CORS_ORIGINS: List[str] = ["*"]
+
+    class Config:
+        env_file = ".env"
+        case_sensitive = True
+
+
+settings = Settings()

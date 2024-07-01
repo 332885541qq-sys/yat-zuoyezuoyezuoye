@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能测试用例系统 - LangChain + RAG + Ollama</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #333; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px 40px; display: flex; align-items: center; justify-content: space-between; }
+        .header h1 { font-size: 22px; font-weight: 600; }
+        .header .badge { background: rgba(255,255,255,0.2); padding: 4px 12px; border-radius: 20px; font-size: 12px; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .tabs { display: flex; gap: 4px; margin-bottom: 20px; background: white; border-radius: 12px; padding: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .tab { flex: 1; padding: 12px; text-align: center; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+        .tab:hover { background: #f5f5f5; }
+        .tab.active { background: #667eea; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .card { background: white; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .card h3 { font-size: 16px; margin-bottom: 16px; color: #333; display: flex; align-items: center; gap: 8px; }
+        textarea, input[type="text"], input[type="number"], select {
+            width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px;
+            font-size: 14px; font-family: inherit; resize: vertical; transition: border 0.2s;
+        }
+        textarea:focus, input:focus, select:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
+        textarea { min-height: 120px; }
+        .form-row { display: flex; gap: 12px; margin-bottom: 12px; }
+        .form-row > * { flex: 1; }
+        label { display: block; font-size: 13px; font-weight: 500; color: #666; margin-bottom: 6px; }
+        .btn {
+            padding: 12px 24px; border: none; border-radius: 8px; font-size: 14px;
+            font-weight: 500; cursor: pointer; transition: all 0.2s; display: inline-flex;
+            align-items: center; gap: 6px;
+        }
+        .btn-primary { background: #667eea; color: white; }
+        .btn-primary:hover { background: #5a67d8; }
+        .btn-primary:disabled { background: #a0aec0; cursor: not-allowed; }
+        .btn-secondary { background: #e2e8f0; color: #333; }
+        .btn-secondary:hover { background: #cbd5e0; }
+        .btn-success { background: #48bb78; color: white; }
+        .btn-danger { background: #f56565; color: white; }
+        .status-bar { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; display: none; }
+        .status-bar.info { display: block; background: #ebf8ff; color: #2c5282; border: 1px solid #bee3f8; }
+        .status-bar.success { display: block; background: #f0fff4; color: #22543d; border: 1px solid #c6f6d5; }
+        .status-bar.error { display: block; background: #fff5f5; color: #742a2a; border: 1px solid #fed7d7; }
+        .testcase-list { margin-top: 20px; }
+        .testcase-item {
+            background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+            padding: 16px; margin-bottom: 12px; transition: all 0.2s;
+        }
+        .testcase-item:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .tc-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .tc-id { font-weight: 600; color: #667eea; font-size: 14px; }
+        .tc-title { font-size: 15px; font-weight: 500; color: #2d3748; flex: 1; margin-left: 12px; }
+        .tc-priority { padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+        .priority-P0 { background: #fed7d7; color: #c53030; }
+        .priority-P1 { background: #feebc8; color: #c05621; }
+        .priority-P2 { background: #c6f6d5; color: #22543d; }
+        .tc-meta { font-size: 13px; color: #718096; margin-bottom: 8px; }
+        .tc-steps { background: white; padding: 12px; border-radius: 6px; margin-top: 8px; font-size: 13px; line-height: 1.8; }
+        .tc-steps ol { padding-left: 20px; }
+        .tc-expected { background: #f0fff4; padding: 10px 12px; border-radius: 6px; margin-top: 8px; font-size: 13px; color: #22543d; }
+        .review-result { background: #fffbeb; padding: 16px; border-radius: 8px; margin-top: 16px; }
+        .review-scores { display: flex; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+        .score-item { background: white; padding: 8px 16px; border-radius: 8px; text-align: center; min-width: 80px; }
+        .score-value { font-size: 24px; font-weight: 700; color: #667eea; }
+        .score-label { font-size: 12px; color: #718096; }
+        .suggestion-item { padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+        .suggestion-item:last-child { border-bottom: none; }
+        .loading { display: none; text-align: center; padding: 20px; color: #718096; }
+        .loading.show { display: block; }
+        .spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid #e2e8f0; border-top-color: #667eea; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+        .badge-module { background: #e9d8fd; color: #553c9a; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+        .empty-state { text-align: center; padding: 40px; color: #a0aec0; }
+        .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🧪 智能测试用例系统</h1>
+        <div style="display:flex;gap:12px;align-items:center;">
+            <span class="badge">LangChain + RAG + Ollama</span>
+            <button class="btn btn-secondary" onclick="checkHealth()" style="color:#333;background:rgba(255,255,255,0.9);">健康检查</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('generate')">📝 生成用例</div>
+            <div class="tab" onclick="switchTab('retrieve')">🔍 检索用例</div>
+            <div class="tab" onclick="switchTab('review')">📊 用例评审</div>
+            <div class="tab" onclick="switchTab('qa')">💬 智能问答</div>
+            <div class="tab" onclick="switchTab('manage')">📂 数据管理</div>
+        </div>
+
+        <!-- ==================== 生成用例 ==================== -->
+        <div id="tab-generate" class="tab-content active">
+            <div class="card">
+                <h3>📝 根据需求生成测试用例</h3>
+                <div id="gen-status" class="status-bar"></div>
+                <label>需求描述</label>
+                <textarea id="gen-requirement" placeholder="请详细描述功能需求，例如：&#10;用户登录功能：支持手机号+验证码登录，验证码5分钟内有效，连续输错3次锁定10分钟..."></textarea>
+                <div class="form-row" style="margin-top:12px;">
+                    <div>
+                        <label>生成数量</label>
+                        <input type="number" id="gen-count" value="10" min="1" max="50">
+                    </div>
+                    <div>
+                        <label>所属模块</label>
+                        <input type="text" id="gen-module" placeholder="如：用户登录">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div style="display:flex;gap:12px;align-items:center;">
+                        <label style="margin:0;display:flex;align-items:center;gap:6px;">
+                            <input type="checkbox" id="gen-use-rag" checked> 使用 RAG 参考历史用例
+                        </label>
+                        <label style="margin:0;display:flex;align-items:center;gap:6px;">
+                            <input type="checkbox" id="gen-self-refine"> 启用自优化（生成→评审→优化）
+                        </label>
+                    </div>
+                </div>
+                <div style="margin-top:16px;display:flex;gap:12px;">
+                    <button class="btn btn-primary" id="btn-generate" onclick="generateTestcases()">🚀 生成测试用例</button>
+                    <button class="btn btn-secondary" onclick="clearGenerate()">清空</button>
+                </div>
+            </div>
+
+            <div class="loading" id="gen-loading">
+                <div class="spinner"></div>
+                <p style="margin-top:12px;">AI 正在生成中，请稍候...</p>
+            </div>
+
+            <div class="card" id="gen-result-card" style="display:none;">
+                <h3>📋 生成结果 <span id="gen-count-badge" style="font-size:13px;color:#718096;font-weight:400;"></span></h3>
+                <div style="margin-bottom:12px;display:flex;gap:8px;">
+                    <button class="btn btn-success" onclick="saveTestcases()" style="font-size:13px;padding:8px 16px;">💾 保存</button>
+                    <button class="btn btn-secondary" onclick="exportJSON()" style="font-size:13px;padding:8px 16px;">📥 导出 JSON</button>
+                    <button class="btn btn-secondary" onclick="copyToClipboard()" style="font-size:13px;padding:8px 16px;">📋 复制</button>
+                </div>
+                <div id="gen-result-list" class="testcase-list"></div>
+            </div>
+        </div>
+
+        <!-- ==================== 检索用例 ==================== -->
+        <div id="tab-retrieve" class="tab-content">
+            <div class="card">
+                <h3>🔍 检索历史测试用例</h3>
+                <div id="ret-status" class="status-bar"></div>
+                <label>检索关键词</label>
+                <input type="text" id="ret-query" placeholder="输入关键词，如：登录、验证码、边界值...">
+                <div class="form-row" style="margin-top:12px;">
+                    <div>
+                        <label>返回数量 (k)</label>
+                        <input type="number" id="ret-k" value="5" min="1" max="20">
+                    </div>
+                    <div>
+                        <label>模块过滤（可选）</label>
+                        <input type="text" id="ret-module" placeholder="输入模块名">
+                    </div>
+                </div>
+                <div style="margin-top:16px;">
+                    <button class="btn btn-primary" onclick="retrieveTestcases()">🔍 检索</button>
+                </div>
+            </div>
+
+            <div class="loading" id="ret-loading">
+                <div class="spinner"></div>
+                <p style="margin-top:12px;">正在检索向量库...</p>
+            </div>
+
+            <div class="card" id="ret-result-card" style="display:none;">
+                <h3>📋 检索结果 <span id="ret-count-badge" style="font-size:13px;color:#718096;font-weight:400;"></span></h3>
+                <div id="ret-result-list" class="testcase-list"></div>
+            </div>
+        </div>
+
+        <!-- ==================== 用例评审 ==================== -->
+        <div id="tab-review" class="tab-content">
+            <div class="card">
+                <h3>📊 测试用例评审与优化建议</h3>
+                <div id="rev-status" class="status-bar"></div>
+                <label>待评审的测试用例（JSON 格式）</label>
+                <textarea id="rev-testcases" placeholder='粘贴测试用例 JSON，或从"生成用例"标签页复制结果...' style="min-height:200px;"></textarea>
+                <div style="margin-top:16px;">
+                    <button class="btn btn-primary" onclick="reviewTestcases()">📊 开始评审</button>
+                    <button class="btn btn-secondary" onclick="loadGenResultForReview()" style="margin-left:8px;">加载生成结果</button>
+                </div>
+            </div>
+
+            <div class="loading" id="rev-loading">
+                <div class="spinner"></div>
+                <p style="margin-top:12px;">AI 正在评审中...</p>
+            </div>
+
+            <div class="card" id="rev-result-card" style="display:none;">
+                <h3>📊 评审结果</h3>
+                <div id="rev-result-content"></div>
+            </div>
+        </div>
+
+        <!-- ==================== 智能问答 ==================== -->
+        <div id="tab-qa" class="tab-content">
+            <div class="card">
+                <h3>💬 基于 RAG 知识库的智能问答</h3>
+                <p style="font-size:13px;color:#718096;margin-bottom:16px;">向测试用例知识库提问，例如："如何设计登录功能的边界值测试用例？"</p>
+                <div id="qa-status" class="status-bar"></div>
+                <label>你的问题</label>
+                <textarea id="qa-question" placeholder="输入你的问题..." style="min-height:80px;"></textarea>
+                <div style="margin-top:16px;">
+                    <button class="btn btn-primary" onclick="askQuestion()">💬 提问</button>
+                </div>
+            </div>
+
+            <div class="loading" id="qa-loading">
+                <div class="spinner"></div>
+                <p style="margin-top:12px;">AI 正在思考...</p>
+            </div>
+
+            <div class="card" id="qa-result-card" style="display:none;">
+                <h3>💡 回答</h3>
+                <div id="qa-result-content" style="line-height:1.8;font-size:14px;"></div>
+            </div>
+
+            <div class="card" id="qa-history" style="display:none;">
+                <h3>📜 对话历史</h3>
+                <div id="qa-history-content"></div>
+            </div>
+        </div>
+
+        <!-- ==================== 数据管理 ==================== -->
+        <div id="tab-manage" class="tab-content">
+            <div class="two-col">
+                <div class="card">
+                    <h3>📂 导入测试用例</h3>
+                    <p style="font-size:13px;color:#718096;margin-bottom:16px;">支持 JSON、TXT、MD 格式</p>
+                    <input type="file" id="file-input" accept=".json,.txt,.md" style="margin-bottom:12px;">
+                    <br>
+                    <button class="btn btn-primary" onclick="uploadFile()">📤 上传并导入向量库</button>
+                    <div id="manage-upload-status" class="status-bar" style="margin-top:12px;"></div>
+                </div>
+
+                <div class="card">
+                    <h3>📊 向量库统计</h3>
+                    <div id="manage-stats">加载中...</div>
+                    <button class="btn btn-secondary" onclick="loadStats()" style="margin-top:12px;">刷新统计</button>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:20px;">
+                <h3>🤖 Ollama 模型管理</h3>
+                <div class="form-row">
+                    <div>
+                        <label>拉取新模型（如 qwen2.5:7b）</label>
+                        <input type="text" id="model-name" placeholder="qwen2.5:7b">
+                    </div>
+                    <div style="display:flex;align-items:flex-end;">
+                        <button class="btn btn-primary" onclick="pullModel()">⬇️ 拉取模型</button>
+                    </div>
+                </div>
+                <p style="font-size:12px;color:#718096;margin-top:8px;">提示：推荐模型 qwen2.5:7b（中文好）或 llama3.1:8b（英文好）</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 全局状态 ====================
+        let currentTestcases = [];  // 当前生成的测试用例
+        let qaHistory = [];         // 问答历史
+
+        const API_BASE = '/api/v1';
+
+        // ==================== Tab 切换 ====================
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById('tab-' + tabName).classList.add('active');
+        }
+
+        // ==================== 工具函数 ====================
+        function showStatus(elementId, type, message) {
+            const el = document.getElementById(elementId);
+            el.className = 'status-bar ' + type;
+            el.textContent = message;
+            if (type === 'success') setTimeout(() => el.className = 'status-bar', 3000);
+        }
+
+        function showLoading(elementId, show) {
+            document.getElementById(elementId).classList.toggle('show', show);
+        }
+
+        async function apiCall(endpoint, method = 'GET', body = null) {
+            const opts = { method, headers: { 'Content-Type': 'application/json' } };
+            if (body) opts.body = JSON.stringify(body);
+            const res = await fetch(API_BASE + endpoint, opts);
+            return res.json();
+        }
+
+        // ==================== 生成用例 ====================
+        async function generateTestcases() {
+            const requirement = document.getElementById('gen-requirement').value.trim();
+            if (!requirement) {
+                showStatus('gen-status', 'error', '请输入需求描述');
+                return;
+            }
+
+            const payload = {
+                requirement,
+                count: parseInt(document.getElementById('gen-count').value) || 10,
+                module: document.getElementById('gen-module').value,
+                use_rag: document.getElementById('gen-use-rag').checked,
+                self_refine: document.getElementById('gen-self-refine').checked,
+            };
+
+            showLoading('gen-loading', true);
+            document.getElementById('btn-generate').disabled = true;
+
+            try {
+                const data = await fetch(API_BASE + '/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                }).then(r => r.json());
+
+                if (data.success) {
+                    currentTestcases = data.testcases;
+                    renderTestcases(data.testcases);
+                    document.getElementById('gen-result-card').style.display = 'block';
+                    document.getElementById('gen-count-badge').textContent = `共 ${data.count} 个用例`;
+                    showStatus('gen-status', 'success', data.message);
+                } else {
+                    showStatus('gen-status', 'error', '生成失败：' + (data.detail || '未知错误'));
+                }
+            } catch (e) {
+                showStatus('gen-status', 'error', '请求失败：' + e.message);
+            } finally {
+                showLoading('gen-loading', false);
+                document.getElementById('btn-generate').disabled = false;
+            }
+        }
+
+        function renderTestcases(testcases) {
+            const container = document.getElementById('gen-result-list');
+            container.innerHTML = '';
+            testcases.forEach(tc => {
+                const priorityClass = 'priority-' + (tc.priority || 'P1');
+                const stepsHtml = Array.isArray(tc.steps)
+                    ? '<ol>' + tc.steps.map(s => '<li>' + s + '</li>').join('') + '</ol>'
+                    : '<p>' + tc.steps + '</p>';
+                container.innerHTML += `
+                    <div class="testcase-item">
+                        <div class="tc-header">
+                            <span class="tc-id">${tc.id || ''}</span>
+                            <span class="tc-title">${tc.title || '无标题'}</span>
+                            <span class="tc-priority ${priorityClass}">${(tc.priority || 'P1')}</span>
+                        </div>
+                        <div class="tc-meta">
+                            <span class="badge-module">${tc.module || '未分类'}</span>
+                            <span style="margin-left:8px;color:#a0aec0;">${tc.type || '功能'}</span>
+                        </div>
+                        ${tc.preconditions ? '<div style="font-size:13px;color:#718096;margin-top:6px;">前置条件：' + tc.preconditions + '</div>' : ''}
+                        <div class="tc-steps"><strong>测试步骤：</strong>${stepsHtml}</div>
+                        <div class="tc-expected"><strong>预期结果：</strong>${tc.expected || '无'}</div>
+                    </div>`;
+            });
+        }
+
+        function clearGenerate() {
+            document.getElementById('gen-requirement').value = '';
+            document.getElementById('gen-result-card').style.display = 'none';
+            currentTestcases = [];
+        }
+
+        // ==================== 检索用例 ====================
+        async function retrieveTestcases() {
+            const query = document.getElementById('ret-query').value.trim();
+            if (!query) { showStatus('ret-status', 'error', '请输入检索关键词'); return; }
+
+            showLoading('ret-loading', true);
+            try {
+                const data = await fetch(API_BASE + '/retrieve', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        query,
+                        k: parseInt(document.getElementById('ret-k').value) || 5,
+                        module: document.getElementById('ret-module').value,
+                    }),
+                }).then(r => r.json());
+
+                if (data.success) {
+                    renderRetrieveResults(data.results || []);
+                    document.getElementById('ret-result-card').style.display = 'block';
+                    document.getElementById('ret-count-badge').textContent = `共 ${data.count || 0} 个结果`;
+                } else {
+                    showStatus('ret-status', 'error', '检索失败');
+                }
+            } catch (e) {
+                showStatus('ret-status', 'error', '请求失败：' + e.message);
+            } finally {
+                showLoading('ret-loading', false);
+            }
+        }
+
+        function renderRetrieveResults(results) {
+            const container = document.getElementById('ret-result-list');
+            if (!results.length) {
+                container.innerHTML = '<div class="empty-state"><div class="icon">🔍</div>未找到相关测试用例</div>';
+                return;
+            }
+            container.innerHTML = results.map(r => `
+                <div class="testcase-item">
+                    <div class="tc-header">
+                        <span class="tc-id">${r.id || ''}</span>
+                        <span class="tc-title">${r.title || '无标题'}</span>
+                        <span class="tc-priority priority-${r.priority || 'P1'}">${r.priority || 'P1'}</span>
+                    </div>
+                    <div class="tc-meta"><span class="badge-module">${r.module || '未分类'}</span></div>
+                    <div style="font-size:13px;color:#4a5568;margin-top:8px;white-space:pre-wrap;">${r.content || ''}</div>
+                </div>`).join('');
+        }
+
+        // ==================== 用例评审 ====================
+        async function reviewTestcases() {
+            let testcasesJson = document.getElementById('rev-testcases').value.trim();
+            if (!testcasesJson) { showStatus('rev-status', 'error', '请粘贴测试用例 JSON'); return; }
+
+            showLoading('rev-loading', true);
+            try {
+                const data = await fetch(API_BASE + '/review', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ testcases: JSON.parse(testcasesJson) }),
+                }).then(r => r.json());
+
+                if (data.success) {
+                    renderReviewResult(data);
+                    document.getElementById('rev-result-card').style.display = 'block';
+                    showStatus('rev-status', 'success', '评审完成！');
+                } else {
+                    showStatus('rev-status', 'error', '评审失败：' + (data.detail || '未知错误'));
+                }
+            } catch (e) {
+                showStatus('rev-status', 'error', '请求失败：' + e.message);
+            } finally {
+                showLoading('rev-loading', false);
+            }
+        }
+
+        function renderReviewResult(data) {
+            const container = document.getElementById('rev-result-content');
+            let html = '<div class="review-result">';
+
+            if (data.scores && Object.keys(data.scores).length) {
+                html += '<div class="review-scores">';
+                for (const [k, v] of Object.entries(data.scores)) {
+                    html += `<div class="score-item">
+                        <div class="score-value">${v}</div>
+                        <div class="score-label">${k}</div>
+                    </div>`;
+                }
+                html += '</div>';
+            }
+
+            if (data.suggestions && data.suggestions.length) {
+                html += '<div style="margin-top:12px;"><strong>优化建议：</strong></div>';
+                html += '<div style="margin-top:8px;">';
+                data.suggestions.forEach(s => {
+                    html += `<div class="suggestion-item">• ${s}</div>`;
+                });
+                html += '</div>';
+            }
+
+            // 显示原始结果（如果不是标准格式）
+            if (data.raw_result && !data.scores) {
+                html += '<div style="margin-top:12px;white-space:pre-wrap;font-size:13px;">' + JSON.stringify(data.raw_result, null, 2) + '</div>';
+            }
+
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function loadGenResultForReview() {
+            if (!currentTestcases.length) {
+                showStatus('rev-status', 'error', '请先生成测试用例');
+                return;
+            }
+            document.getElementById('rev-testcases').value = JSON.stringify(currentTestcases, null, 2);
+            switchTab('review');
+            document.querySelectorAll('.tab')[2].click();
+        }
+
+        // ==================== 智能问答 ====================
+        async function askQuestion() {
+            const question = document.getElementById('qa-question').value.trim();
+            if (!question) { showStatus('qa-status', 'error', '请输入问题'); return; }
+
+            showLoading('qa-loading', true);
+            try {
+                const data = await fetch(API_BASE + '/qa', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question }),
+                }).then(r => r.json());
+
+                if (data.success) {
+                    renderQAResult(data.answer);
+                    // 保存到历史
+                    qaHistory.push({ q: question, a: data.answer });
+                    renderQAHistory();
+                    document.getElementById('qa-question').value = '';
+                } else {
+                    showStatus('qa-status', 'error', '问答失败');
+                }
+            } catch (e) {
+                showStatus('qa-status', 'error', '请求失败：' + e.message);
+            } finally {
+                showLoading('qa-loading', false);
+            }
+        }
+
+        function renderQAResult(answer) {
+            document.getElementById('qa-result-card').style.display = 'block';
+            document.getElementById('qa-result-content').innerHTML = answer.replace(/\n/g, '<br>');
+        }
+
+        function renderQAHistory() {
+            if (!qaHistory.length) return;
+            document.getElementById('qa-history').style.display = 'block';
+            const container = document.getElementById('qa-history-content');
+            container.innerHTML = qaHistory.slice(-5).reverse().map(h =>
+                `<div style="margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid #e2e8f0;">
+                    <div style="font-weight:500;color:#667eea;">Q: ${h.q}</div>
+                    <div style="margin-top:6px;color:#4a5568;">A: ${h.a.replace(/\n/g, '<br>')}</div>
+                </div>`
+            ).join('');
+        }
+
+        // ==================== 数据管理 ====================
+        async function uploadFile() {
+            const fileInput = document.getElementById('file-input');
+            if (!fileInput.files.length) { showStatus('manage-upload-status', 'error', '请选择文件'); return; }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            try {
+                const data = await fetch(API_BASE + '/upload', {
+                    method: 'POST',
+                    body: formData,
+                }).then(r => r.json());
+
+                if (data.success) {
+                    showStatus('manage-upload-status', 'success', data.message);
+                    loadStats();
+                } else {
+                    showStatus('manage-upload-status', 'error', '导入失败：' + (data.detail || '未知错误'));
+                }
+            } catch (e) {
+                showStatus('manage-upload-status', 'error', '请求失败：' + e.message);
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const data = await fetch(API_BASE + '/stats').then(r => r.json());
+                const statsEl = document.getElementById('manage-stats');
+                if (data.success) {
+                    statsEl.innerHTML = `
+                        <div style="font-size:14px;">
+                            <p><strong>向量库类型：</strong>${data.type}</p>
+                            <p style="margin-top:8px;"><strong>测试用例数量：</strong><span style="font-size:24px;color:#667eea;font-weight:700;">${data.document_count || 0}</span></p>
+                            ${data.collection_name ? '<p style="margin-top:8px;"><strong>Collection：</strong>' + data.collection_name + '</p>' : ''}
+                        </div>`;
+                } else {
+                    statsEl.innerHTML = '<p style="color:#e53e3e;">获取统计信息失败</p>';
+                }
+            } catch (e) {
+                document.getElementById('manage-stats').innerHTML = '<p style="color:#e53e3e;">请求失败</p>';
+            }
+        }
+
+        async function pullModel() {
+            const modelName = document.getElementById('model-name').value.trim();
+            if (!modelName) { alert('请输入模型名称'); return; }
+            if (!confirm(`确认拉取模型 ${modelName}？（需要 Ollama 正常运行）`)) return;
+
+            showStatus('manage-upload-status', 'info', `正在拉取 ${modelName}，请稍候...（可能需要几分钟）`);
+            try {
+                const data = await fetch(API_BASE + '/ollama/pull?' + new URLSearchParams({ model_name: modelName }), {
+                    method: 'POST',
+                }).then(r => r.json());
+                if (data.success) {
+                    showStatus('manage-upload-status', 'success', data.message);
+                } else {
+                    showStatus('manage-upload-status', 'error', '拉取失败：' + (data.error || data.detail || '未知错误'));
+                }
+            } catch (e) {
+                showStatus('manage-upload-status', 'error', '请求失败：' + e.message);
+            }
+        }
+
+        // ==================== 保存/导出 ====================
+        async function saveTestcases() {
+            if (!currentTestcases.length) return;
+            try {
+                const data = await fetch(API_BASE + '/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({ testcases_json: JSON.stringify(currentTestcases) }),
+                }).then(r => r.json());
+                if (data.success) {
+                    alert('保存成功！文件路径：' + data.filepath);
+                }
+            } catch (e) {
+                alert('保存失败：' + e.message);
+            }
+        }
+
+        function exportJSON() {
+            if (!currentTestcases.length) return;
+            const blob = new Blob([JSON.stringify(currentTestcases, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'testcases_export.json'; a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function copyToClipboard() {
+            if (!currentTestcases.length) return;
+            navigator.clipboard.writeText(JSON.stringify(currentTestcases, null, 2));
+            alert('已复制到剪贴板');
+        }
+
+        // ==================== 健康检查 ====================
+        async function checkHealth() {
+            try {
+                const data = await fetch(API_BASE + '/health').then(r => r.json());
+                alert('服务状态：' + data.status + '\n服务名称：' + data.service);
+            } catch (e) {
+                alert('无法连接到后端服务，请确保服务已启动（python -m app.main）');
+            }
+        }
+
+        // ==================== 初始化 ====================
+        loadStats();
+    </script>
+</body>
+</html>
