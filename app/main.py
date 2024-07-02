@@ -39,6 +39,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ==================== 响应头中间件（确保 UTF-8 编码）====================
+@app.middleware("http")
+async def add_charset_middleware(request, call_next):
+    """确保所有响应都包含正确的 UTF-8 编码声明"""
+    response = await call_next(request)
+    if "content-type" in response.headers:
+        if "text/html" in response.headers["content-type"]:
+            response.headers["content-type"] = "text/html; charset=utf-8"
+        elif "application/json" in response.headers["content-type"]:
+            response.headers["content-type"] = "application/json; charset=utf-8"
+    return response
+
 # ==================== 静态文件 & 模板 ====================
 BASE_DIR = Path(__file__).parent.parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "frontend" / "static"), name="static")

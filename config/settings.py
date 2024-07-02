@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # ==================== Ollama 配置 ====================
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     # 对话/生成模型（推荐 qwen2.5:7b 或 llama3.1:8b）
-    OLLAMA_LLM_MODEL: str = "qwen3:0.6b"  # 可改为 qwen2.5:7b（需先 ollama pull）
+    OLLAMA_LLM_MODEL: str = "qwen2.5:7b"  # 已下载，中文理解能力更强
     # Embedding 模型（本地 sentence-transformers，不走 Ollama）
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     # Ollama Embedding 模型（可选，使用 nomic-embed-text 等）

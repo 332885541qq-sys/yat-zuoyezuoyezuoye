@@ -100,26 +100,56 @@ SYSTEM_PROMPT_TESTCASE_GEN = """你是一个专业的软件测试工程师，擅
 每个测试用例应包含：用例编号、用例标题、前置条件、测试步骤、预期结果、优先级。
 """
 
-TESTCASE_GENERATION_PROMPT = """请根据以下需求描述，生成测试用例。
+# Few-shot 示例（帮助小模型理解预期输出格式）
+FEW_SHOT_EXAMPLES = """
+## 示例（参考格式）
 
-## 需求描述
+需求：登录功能
+生成的测试用例示例：
+[
+  {
+    "id": "TC001",
+    "title": "正常登录",
+    "module": "登录",
+    "preconditions": "用户已注册，账号密码正确",
+    "steps": ["打开登录页", "输入正确账号密码", "点击登录按钮"],
+    "expected": "登录成功，跳转到首页",
+    "priority": "P0",
+    "type": "功能"
+  },
+  {
+    "id": "TC002",
+    "title": "密码错误提示",
+    "module": "登录",
+    "preconditions": "用户已注册",
+    "steps": ["打开登录页", "输入正确账号+错误密码", "点击登录按钮"],
+    "expected": "提示“用户名或密码错误”",
+    "priority": "P0",
+    "type": "异常"
+  }
+]
+"""
+
+TESTCASE_GENERATION_PROMPT = """你是一个专业测试工程师。请根据需求生成测试用例。
+
+{FEW_SHOT_EXAMPLES}
+
+## 当前需求
 {requirement}
 
-## 要求
+## 生成要求
 1. 生成 {count} 个测试用例
-2. 覆盖正常流程、异常流程、边界条件
-3. 优先级分为：高(P0)、中(P1)、低(P2)
-4. 输出格式为 JSON，每个用例包含：
-   - id: 用例编号（如 TC001）
-   - title: 用例标题
-   - module: 所属模块
-   - preconditions: 前置条件
-   - steps: 测试步骤（数组）
-   - expected: 预期结果
-   - priority: 优先级（P0/P1/P2）
-   - type: 用例类型（功能/边界/异常）
+2. 覆盖：正常流程、异常流程、边界条件
+3. 优先级：P0（高）、P1（中）、P2（低）
+4. 用例类型：功能、异常、边界
 
-请以纯 JSON 格式输出，不要包含 markdown 代码块标记。
+## 输出格式（严格遵守）
+输出纯净的 JSON 数组，不要包含 ```json``` 标记，不要输出任何其他文字。
+格式：
+[
+  {{"id":"TC001","title":"...","module":"...","preconditions":"...","steps":["..."],"expected":"...","priority":"P0","type":"功能"}},
+  ...
+]
 """
 
 RAG_RETRIEVAL_PROMPT = """你是一个测试用例顾问。根据以下检索到的历史测试用例，回答用户的问题或提供建议。
