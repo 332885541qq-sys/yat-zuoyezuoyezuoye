@@ -94,6 +94,7 @@
             <div class="tab" onclick="switchTab('retrieve')">🔍 检索用例</div>
             <div class="tab" onclick="switchTab('review')">📊 用例评审</div>
             <div class="tab" onclick="switchTab('qa')">💬 智能问答</div>
+            <div class="tab" onclick="switchTab('finetune')">🎯 模型微调</div>
             <div class="tab" onclick="switchTab('manage')">📂 数据管理</div>
         </div>
 
@@ -265,9 +266,81 @@
                 <p style="font-size:12px;color:#718096;margin-top:8px;">提示：推荐模型 qwen2.5:7b（中文好）或 llama3.1:8b（英文好）</p>
             </div>
         </div>
-    </div>
 
-    <script>
+        <!-- ==================== 模型微调 ==================== -->
+        <div id="tab-finetune" class="tab-content">
+            <div class="card">
+                <h3>🎯 模型微调（LoRA + Unsloth）</h3>
+                <p style="color:#718096;font-size:13px;margin-bottom:16px;">
+                    使用 <strong>Unsloth + LoRA</strong> 对模型进行轻量级微调，使其更擅长生成测试用例。<br>
+                    ⚠️ 需要 GPU 支持（推荐 16GB+ 显存），训练时间取决于数据量和模型大小。
+                </p>
+
+                <div class="form-row">
+                    <div>
+                        <label>基础模型（HuggingFace）</label>
+                        <input type="text" id="ft-model-name" value="unsloth/Qwen2.5-7B-Instruct-bnb-4bit" style="font-size:13px;">
+                        <p style="font-size:12px;color:#718096;margin-top:4px;">需与 Ollama 中使用的模型对应</p>
+                    </div>
+                    <div>
+                        <label>训练轮数（Epochs）</label>
+                        <input type="number" id="ft-epochs" value="3" min="1" max="10">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div>
+                        <label>学习率（Learning Rate）</label>
+                        <input type="text" id="ft-lr" value="2e-4" style="font-size:13px;">
+                    </div>
+                    <div>
+                        <label>LoRA Rank（r）</label>
+                        <input type="number" id="ft-lora-r" value="16" min="4" max="64">
+                        <p style="font-size:12px;color:#718096;margin-top:4px;">越大参数越多（4-64）</p>
+                    </div>
+                </div>
+
+                <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;">
+                    <button class="btn btn-secondary" onclick="prepareFTData()">① 准备训练数据</button>
+                    <button class="btn btn-success" onclick="startFinetune()">② 启动微调</button>
+                    <button class="btn btn-primary" onclick="checkFTStatus()">③ 查看状态</button>
+                    <button class="btn btn-secondary" onclick="loadFTModels()">④ 刷新模型列表</button>
+                </div>
+
+                <div id="ft-status" class="status-bar" style="margin-top:16px;"></div>
+
+                <div id="ft-progress" style="display:none;margin-top:16px;">
+                    <div style="background:#e2e8f0;height:8px;border-radius:4px;overflow:hidden;">
+                        <div id="ft-progress-bar" style="background:linear-gradient(90deg,#667eea,#764ba2);height:100%;width:0%;transition:width 0.3s;"></div>
+                    </div>
+                    <p id="ft-progress-text" style="font-size:13px;color:#718096;margin-top:8px;">准备中...</p>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>📦 已微调的模型</h3>
+                <div id="ft-models-list">
+                    <div class="empty-state">
+                        <p>暂无已微调的模型，请先运行微调</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="background:#f7fafc;">
+                <h3>📖 使用说明</h3>
+                <ol style="font-size:13px;color:#4a5568;line-height:2;padding-left:20px;">
+                    <li><strong>准备训练数据</strong>：将 <code>data/samples/sample_testcases.json</code> 转换为微调格式（Alpaca）</li>
+                    <li><strong>启动微调</strong>：使用 Unsloth 对模型进行 LoRA 微调（需要 GPU）</li>
+                    <li><strong>导出模型</strong>：将微调后的模型导出为 GGUF 格式，导入 Ollama</li>
+                    <li><strong>使用微调模型</strong>：在 Ollama 中加载微调后的模型，生成更精准的测试用例</li>
+                </ol>
+                <div style="margin-top:12px;padding:12px;background:#fffbeb;border-radius:6px;font-size:13px;color:#744210;">
+                    💡 <strong>提示</strong>：如果没有 GPU，可以使用 <a href="https://colab.research.google.com/" target="_blank">Google Colab</a> 免费 GPU 进行微调。
+                </div>
+            </div>
+        </div>
+
+    </script>
         // ==================== 全局状态 ====================
         let currentTestcases = [];  // 当前生成的测试用例
         let qaHistory = [];         // 问答历史
@@ -649,6 +722,150 @@
 
         // ==================== 初始化 ====================
         loadStats();
+
+        // ==================== 模型微调 ====================
+        async function prepareFTData() {
+            const statusEl = document.getElementById('ft-status');
+            statusEl.className = 'status-bar info';
+            statusEl.style.display = 'block';
+            statusEl.textContent = '⏳ 正在准备训练数据...';
+            try {
+                const data = await fetch(API_BASE + '/finetune/prepare-data', { method: 'POST' }).then(r => r.json());
+                if (data.success) {
+                    statusEl.className = 'status-bar success';
+                    statusEl.textContent = '✅ 训练数据准备完成！';
+                } else {
+                    statusEl.className = 'status-bar error';
+                    statusEl.textContent = '❌ 准备失败：' + (data.detail || '未知错误');
+                }
+            } catch (e) {
+                statusEl.className = 'status-bar error';
+                statusEl.textContent = '❌ 请求失败：' + e.message;
+            }
+        }
+
+        async function startFinetune() {
+            const modelName = document.getElementById('ft-model-name').value.trim();
+            const epochs = parseInt(document.getElementById('ft-epochs').value) || 3;
+            const lr = parseFloat(document.getElementById('ft-lr').value) || 0.0002;
+            const loraR = parseInt(document.getElementById('ft-lora-r').value) || 16;
+
+            if (!confirm(`确认启动微调任务？\n\n模型：${modelName}\n轮数：${epochs}\n学习率：${lr}\nLoRA Rank：${loraR}\n\n⚠️ 注意：微调需要 GPU 支持，会在后台运行。`)) return;
+
+            const statusEl = document.getElementById('ft-status');
+            statusEl.className = 'status-bar info';
+            statusEl.style.display = 'block';
+            statusEl.textContent = '⏳ 正在启动微调任务...';
+
+            const progressEl = document.getElementById('ft-progress');
+            progressEl.style.display = 'block';
+            document.getElementById('ft-progress-bar').style.width = '0%';
+            document.getElementById('ft-progress-text').textContent = '正在启动...';
+
+            try {
+                const data = await fetch(API_BASE + '/finetune/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model_name: modelName,
+                        num_epochs: epochs,
+                        learning_rate: lr,
+                        batch_size: 2,
+                        lora_r: loraR,
+                    }),
+                }).then(r => r.json());
+
+                if (data.success) {
+                    statusEl.className = 'status-bar success';
+                    statusEl.textContent = `✅ 微调任务已启动！Task ID: ${data.task_id}\n正在训练中，请耐心等待...`;
+                    // 开始轮询状态
+                    checkFTStatus();
+                } else {
+                    statusEl.className = 'status-bar error';
+                    statusEl.textContent = '❌ 启动失败：' + (data.detail || '未知错误');
+                }
+            } catch (e) {
+                statusEl.className = 'status-bar error';
+                statusEl.textContent = '❌ 请求失败：' + e.message;
+            }
+        }
+
+        let ftStatusInterval = null;
+        async function checkFTStatus() {
+            try {
+                const data = await fetch(API_BASE + '/finetune/status').then(r => r.json());
+                if (data.success) {
+                    const status = data.status || 'idle';
+                    const progress = data.progress || 0;
+                    const message = data.message || '未知状态';
+
+                    document.getElementById('ft-progress-bar').style.width = progress + '%';
+                    document.getElementById('ft-progress-text').textContent = message;
+
+                    const statusEl = document.getElementById('ft-status');
+
+                    if (status === 'running') {
+                        statusEl.className = 'status-bar info';
+                        statusEl.textContent = `⏳ 微调进行中... ${progress}%`;
+                        // 继续轮询
+                        if (!ftStatusInterval) {
+                            ftStatusInterval = setInterval(checkFTStatus, 5000);
+                        }
+                    } else if (status === 'completed') {
+                        statusEl.className = 'status-bar success';
+                        statusEl.textContent = '✅ 微调完成！模型已保存到：' + (data.result?.output_dir || '');
+                        clearInterval(ftStatusInterval);
+                        ftStatusInterval = null;
+                        loadFTModels();
+                    } else if (status === 'failed') {
+                        statusEl.className = 'status-bar error';
+                        statusEl.textContent = '❌ 微调失败：' + message;
+                        clearInterval(ftStatusInterval);
+                        ftStatusInterval = null;
+                    } else {
+                        statusEl.className = 'status-bar info';
+                        statusEl.textContent = `ℹ️ 状态：${status}`;
+                    }
+                }
+            } catch (e) {
+                console.error('检查微调状态失败：', e);
+            }
+        }
+
+        async function loadFTModels() {
+            try {
+                const data = await fetch(API_BASE + '/finetune/models').then(r => r.json());
+                const listEl = document.getElementById('ft-models-list');
+
+                if (data.success && data.models && data.models.length > 0) {
+                    let html = '';
+                    data.models.forEach(m => {
+                        html += `
+                        <div style="background:#f7fafc;padding:16px;border-radius:8px;margin-bottom:12px;border:1px solid #e2e8f0;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                                <div>
+                                    <strong style="color:#667eea;">${m.id}</strong>
+                                    <span style="color:#718096;font-size:12px;margin-left:8px;">${m.path || ''}</span>
+                                </div>
+                                <div style="display:flex;gap:8px;">
+                                    <button class="btn btn-secondary" onclick="exportToOllama('${m.id}')" style="font-size:12px;padding:6px 12px;">导出到 Ollama</button>
+                                </div>
+                            </div>
+                            ${m.gguf_path ? '<p style="font-size:12px;color:#718096;margin-top:8px;">GGUF 路径：' + m.gguf_path + '</p>' : ''}
+                        </div>`;
+                    });
+                    listEl.innerHTML = html;
+                } else {
+                    listEl.innerHTML = '<div class="empty-state"><p>暂无已微调的模型</p></div>';
+                }
+            } catch (e) {
+                console.error('加载微调模型失败：', e);
+            }
+        }
+
+        async function exportToOllama(modelId) {
+            alert(`导出功能说明：\n\n1. 微调后的模型已保存在：models/fine_tuned/${modelId}/gguf/\n2. 需要手动创建 Ollama Modelfile：\n   ollama create testcase-qwen -f models/fine_tuned/${modelId}/Modelfile\n3. 然后在生成用例时使用微调后的模型：\n   在 config/settings.py 中修改 OLLAMA_LLM_MODEL = "testcase-qwen"\n\n详细步骤请查看 README.md`);
+        }
     </script>
 </body>
 </html>

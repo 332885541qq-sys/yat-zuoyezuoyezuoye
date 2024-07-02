@@ -38,3 +38,17 @@ tiktoken>=0.7.0
 # ==================== 数据处理 ====================
 pandas>=2.2.0
 numpy>=1.26.0
+
+# ==================== 微调相关 ====================
+# Unsloth（推荐，需要 GPU）
+# 安装命令：pip install "unsloth[colab-new] @ git+https://github.com/unslothai/unsloth.git"
+# 或访问：https://github.com/unslothai/unsloth
+unsloth
+torch>=2.4.0
+transformers>=4.43.0
+trl>=0.9.0
+peft>=0.11.0
+
+# ==================== GGUF 导出 ====================
+# 用于将微调后的模型导出为 GGUF 格式（Ollama 可用）
+gguf>=0.1.0

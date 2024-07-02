@@ -1,0 +1,57 @@
+# 微调配置文件
+# 使用：python -m app.services.fine_tuning_service --config config/fine_tuning.yaml
+
+# ==================== 模型配置 ====================
+model:
+  # HuggingFace 模型名（需与 Ollama 中使用的模型对应）
+  # Qwen2.5: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
+  # Llama3.1: unsloth/Llama-3.1-8B-Instruct-bnb-4bit
+  # Qwen3: unsloth/Qwen3-0.6B-Instruct-bnb-4bit (小模型，测试用)
+  huggingface_name: "unsloth/Qwen2.5-7B-Instruct-bnb-4bit"
+  
+  # Ollama 中的模型名（用于导出后加载）
+  ollama_name: "testcase-qwen"
+  
+  # 最大序列长度
+  max_seq_length: 2048
+
+# ==================== LoRA 配置 ====================
+lora:
+  r: 16                    # LoRA rank（8-32，越大效果越好但参数越多）
+  alpha: 16                # LoRA alpha
+  dropout: 0.0             # Dropout
+  target_modules:           # 目标模块（Qwen 用 q_proj, k_proj, v_proj, o_proj）
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+
+# ==================== 训练配置 ====================
+training:
+  batch_size: 2            # 批次大小（根据显存调整，16GB 可用 2-4）
+  gradient_accumulation: 4  # 梯度累积（有效批次 = batch_size * gradient_accumulation）
+  num_epochs: 3            # 训练轮数（3-5 轮通常足够）
+  learning_rate: 2.0e-4   # 学习率（2e-4 是常用值）
+  save_steps: 100           # 保存步数
+  warmup_steps: 10         # 预热步数
+
+# ==================== 数据配置 ====================
+data:
+  train_file: "data/fine_tuning/train.jsonl"
+  validation_split: 0.1     # 验证集比例
+  augment_factor: 2          # 数据增强倍数
+  
+# ==================== 输出配置 ====================
+output:
+  dir: "models/fine_tuned"
+  save_gguf: true           # 是否导出为 GGUF（用于 Ollama）
+  push_to_ollama: false     # 是否自动导入到 Ollama（需要手动执行）
+  gguf_quantization: "q4_k_m"  # GGUF 量化等级（q4_k_m 平衡速度和质量）
+
+# ==================== 高级配置 ====================
+advanced:
+  use_gradient_checkpointing: true  # 梯度检查点（节省显存）
+  bf16: true                      # 使用 BF16（需要 Ampere 以上 GPU）
+  fp16: false                     # 使用 FP16（旧 GPU）
+  optim: "adamw_8bit"           # 优化器（8-bit 节省显存）
+  lr_scheduler_type: "linear"    # 学习率调度器

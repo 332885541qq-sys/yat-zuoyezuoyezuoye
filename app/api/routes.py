@@ -267,3 +267,159 @@ def save_testcases(testcases_json: str = Form(...), filename: str = Form("")):
         return {"success": True, "filepath": str(filepath), "count": len(testcases)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== 微调相关接口 ====================
+
+class FineTuneRequest(BaseModel):
+    model_name: str = "unsloth/Qwen2.5-7B-Instruct-bnb-4bit"
+    num_epochs: int = 3
+    learning_rate: float = 2.0e-4
+    batch_size: int = 2
+    lora_r: int = 16
+
+
+class FineTuneResponse(BaseModel):
+    success: bool
+    message: str = ""
+    task_id: str = ""
+
+
+@router.get("/finetune/status")
+def get_finetune_status():
+    """获取微调任务状态"""
+    import pickle
+    from pathlib import Path
+    
+    status_file = Path("./models/fine_tuned/status.pkl")
+    if status_file.exists():
+        with open(status_file, "rb") as f:
+            status = pickle.load(f)
+        return {"success": True, **status}
+    else:
+        return {
+            "success": True,
+            "status": "idle",
+            "message": "暂无微调任务",
+        }
+
+
+@router.post("/finetune/prepare-data")
+def prepare_training_data():
+    """准备训练数据（从 sample_testcases.json 生成）"""
+    try:
+        import sys
+        sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+        
+        from data.fine_tuning.prepare_data import main as prepare_main
+        import io
+        import contextlib
+        
+        # 捕获输出
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            prepare_main()
+        
+        return {
+            "success": True,
+            "message": "训练数据准备完成",
+            "output": output.getvalue(),
+        }
+    except Exception as e:
+        logger.error(f"准备训练数据失败: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/finetune/start", response_model=FineTuneResponse)
+def start_finetune(req: FineTuneRequest):
+    """
+    启动微调任务（异步）
+    注意：微调需要 GPU 支持，会在后台运行
+    """
+    import threading
+    import uuid
+    from pathlib import Path
+    
+    task_id = str(uuid.uuid4())[:8]
+    
+    def run_finetune():
+        """后台运行微调"""
+        import pickle
+        from pathlib import Path as P
+        
+        status = {
+            "status": "running",
+            "task_id": task_id,
+            "model_name": req.model_name,
+            "progress": 0,
+            "message": "正在初始化...",
+        }
+        
+        status_file = P("./models/fine_tuned/status.pkl")
+        status_file.parent.mkdir(parents=True, exist_ok=True)
+        with open(status_file, "wb") as f:
+            pickle.dump(status, f)
+        
+        try:
+            from app.services.fine_tuning_service import FineTuningService
+            
+            service = FineTuningService()
+            service.data_path = "data/fine_tuning/train.jsonl"
+            service.output_dir = f"models/fine_tuned/{task_id}"
+            
+            result = service.train(
+                model_name=req.model_name,
+                num_train_epochs=req.num_epochs,
+                learning_rate=req.learning_rate,
+                batch_size=req.batch_size,
+                lora_r=req.lora_r,
+            )
+            
+            status.update({
+                "status": "completed",
+                "progress": 100,
+                "message": "微调完成",
+                "result": result,
+            })
+            
+        except Exception as e:
+            logger.error(f"微调失败: {e}", exc_info=True)
+            status.update({
+                "status": "failed",
+                "progress": 0,
+                "message": f"微调失败: {str(e)}",
+            })
+        
+        with open(status_file, "wb") as f:
+            pickle.dump(status, f)
+    
+    # 启动后台线程
+    thread = threading.Thread(target=run_finetune, daemon=True)
+    thread.start()
+    
+    return FineTuneResponse(
+        success=True,
+        message="微调任务已启动，请在 /finetune/status 查看进度",
+        task_id=task_id,
+    )
+
+
+@router.get("/finetune/models")
+def list_finetuned_models():
+    """列出已微调的模型"""
+    from pathlib import Path
+    
+    models_dir = Path("./models/fine_tuned")
+    if not models_dir.exists():
+        return {"success": True, "models": []}
+    
+    models = []
+    for d in models_dir.iterdir():
+        if d.is_dir() and (d / "lora").exists():
+            models.append({
+                "id": d.name,
+                "path": str(d / "lora"),
+                "gguf_path": str(d / "gguf") if (d / "gguf").exists() else None,
+            })
+    
+    return {"success": True, "models": models}
