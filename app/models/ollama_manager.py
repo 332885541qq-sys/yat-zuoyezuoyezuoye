@@ -51,10 +51,14 @@ class OllamaModelManager:
                 "base_url": settings.OLLAMA_BASE_URL,
                 "model": settings.OLLAMA_LLM_MODEL,
                 "temperature": temperature,
+                "timeout": 120,  # 设置120秒超时
                 **kwargs,
             }
+            # 限制最大生成token数，避免模型生成过长内容导致超时
             if max_tokens:
                 params["num_predict"] = max_tokens
+            else:
+                params["num_predict"] = 2048  # 默认限制2048个token
             cls._llm_instance = OllamaLLM(**params)
         return cls._llm_instance
 
@@ -131,8 +135,6 @@ FEW_SHOT_EXAMPLES = """
 """
 
 TESTCASE_GENERATION_PROMPT = """你是一个专业测试工程师。请根据需求生成测试用例。
-
-{FEW_SHOT_EXAMPLES}
 
 ## 当前需求
 {requirement}

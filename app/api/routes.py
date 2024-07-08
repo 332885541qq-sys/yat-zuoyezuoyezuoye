@@ -9,6 +9,7 @@ from typing import List, Dict, Any, Optional
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.models.ollama_manager import OllamaModelManager
@@ -423,3 +424,139 @@ def list_finetuned_models():
             })
     
     return {"success": True, "models": models}
+
+
+# ==================== Excel 导出接口 ====================
+
+@router.post("/export/excel")
+async def export_testcases_excel(testcases_json: str = Form(...), filename: str = Form("testcases.xlsx")):
+    """
+    导出测试用例为 Excel 文件
+    返回 Excel 文件流（直接下载）
+    """
+    import json as json_lib
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+    from fastapi.responses import StreamingResponse
+    from datetime import datetime
+    
+    try:
+        # 解析测试用例 JSON
+        testcases = json_lib.loads(testcases_json)
+        
+        # 创建 Excel 工作簿
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "测试用例"
+        
+        # 定义样式
+        header_font = Font(name='微软雅黑', size=11, bold=True, color="FFFFFF")
+        header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
+        header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        
+        border = Border(
+            left=Side(style='thin'),
+            right=Side(style='thin'),
+            top=Side(style='thin'),
+            bottom=Side(style='thin')
+        )
+        
+        # 表头
+        headers = ["用例编号", "用例标题", "所属模块", "前置条件", "测试步骤", "预期结果", "优先级", "用例类型"]
+        ws.append(headers)
+        
+        # 设置表头样式
+        for col_num, header in enumerate(headers, 1):
+            cell = ws.cell(row=1, column=col_num)
+            cell.font = header_font
+            cell.fill = header_fill
+            cell.alignment = header_alignment
+            cell.border = border
+        
+        # 填充数据
+        for row_num, tc in enumerate(testcases, 2):
+            # 用例编号
+            ws.cell(row=row_num, column=1, value=tc.get("id", f"TC{row_num-1:03d}"))
+            
+            # 用例标题
+            ws.cell(row=row_num, column=2, value=tc.get("title", ""))
+            
+            # 所属模块
+            ws.cell(row=row_num, column=3, value=tc.get("module", "未分类"))
+            
+            # 前置条件
+            ws.cell(row=row_num, column=4, value=tc.get("preconditions", ""))
+            
+            # 测试步骤（数组转字符串）
+            steps = tc.get("steps", [])
+            if isinstance(steps, list):
+                steps_text = "\n".join([f"{i+1}. {step}" for i, step in enumerate(steps)])
+            else:
+                steps_text = str(steps)
+            ws.cell(row=row_num, column=5, value=steps_text)
+            
+            # 预期结果
+            ws.cell(row=row_num, column=6, value=tc.get("expected", ""))
+            
+            # 优先级
+            priority = tc.get("priority", "P1")
+            ws.cell(row=row_num, column=7, value=priority)
+            
+            # 用例类型
+            ws.cell(row=row_num, column=8, value=tc.get("type", "功能"))
+            
+            # 设置单元格样式
+            for col_num in range(1, 9):
+                cell = ws.cell(row=row_num, column=col_num)
+                cell.border = border
+                cell.alignment = Alignment(vertical="center", wrap_text=True)
+                
+                # 优先级列着色
+                if col_num == 7:
+                    if priority == "P0":
+                        cell.fill = PatternFill(start_color="FFE7E6", end_color="FFE7E6", fill_type="solid")
+                        cell.font = Font(name='微软雅黑', size=10, color="C00000", bold=True)
+                    elif priority == "P1":
+                        cell.fill = PatternFill(start_color="FFF4E6", end_color="FFF4E6", fill_type="solid")
+                        cell.font = Font(name='微软雅黑', size=10, color="ED7D31", bold=True)
+                    else:
+                        cell.fill = PatternFill(start_color="E7F6E7", end_color="E7F6E7", fill_type="solid")
+                        cell.font = Font(name='微软雅黑', size=10, color="70AD47", bold=True)
+        
+        # 调整列宽
+        ws.column_dimensions['A'].width = 12
+        ws.column_dimensions['B'].width = 30
+        ws.column_dimensions['C'].width = 15
+        ws.column_dimensions['D'].width = 25
+        ws.column_dimensions['E'].width = 40
+        ws.column_dimensions['F'].width = 30
+        ws.column_dimensions['G'].width = 10
+        ws.column_dimensions['H'].width = 12
+        
+        # 冻结首行
+        ws.freeze_panes = 'A2'
+        
+        # 保存到内存
+        excel_buffer = io.BytesIO()
+        wb.save(excel_buffer)
+        excel_buffer.seek(0)
+        
+        # 返回文件流
+        if not filename.endswith(".xlsx"):
+            filename = filename + ".xlsx"
+        
+        headers = {
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Access-Control-Expose-Headers": "Content-Disposition",
+        }
+        
+        return StreamingResponse(
+            excel_buffer,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers=headers,
+        )
+        
+    except Exception as e:
+        logger.error(f"Excel 导出失败: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

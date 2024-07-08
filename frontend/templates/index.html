@@ -141,6 +141,7 @@
                 <div style="margin-bottom:12px;display:flex;gap:8px;">
                     <button class="btn btn-success" onclick="saveTestcases()" style="font-size:13px;padding:8px 16px;">💾 保存</button>
                     <button class="btn btn-secondary" onclick="exportJSON()" style="font-size:13px;padding:8px 16px;">📥 导出 JSON</button>
+                    <button class="btn btn-primary" onclick="exportExcel()" style="font-size:13px;padding:8px 16px;background:#217346;color:white;">📊 导出 Excel</button>
                     <button class="btn btn-secondary" onclick="copyToClipboard()" style="font-size:13px;padding:8px 16px;">📋 复制</button>
                 </div>
                 <div id="gen-result-list" class="testcase-list"></div>
@@ -392,13 +393,22 @@
 
             showLoading('gen-loading', true);
             document.getElementById('btn-generate').disabled = true;
+            showStatus('gen-status', 'info', '正在生成测试用例，请稍候...（预计需要30-120秒，取决于模型响应速度）');
+
+            // 设置120秒超时
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 120000);
 
             try {
-                const data = await fetch(API_BASE + '/generate', {
+                const response = await fetch(API_BASE + '/generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload),
-                }).then(r => r.json());
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+
+                const data = await response.json();
 
                 if (data.success) {
                     currentTestcases = data.testcases;
@@ -410,7 +420,12 @@
                     showStatus('gen-status', 'error', '生成失败：' + (data.detail || '未知错误'));
                 }
             } catch (e) {
-                showStatus('gen-status', 'error', '请求失败：' + e.message);
+                clearTimeout(timeoutId);
+                if (e.name === 'AbortError') {
+                    showStatus('gen-status', 'error', '生成超时（120秒）。建议：1) 减少生成数量 2) 检查Ollama模型是否正常 3) 尝试换用小模型（如qwen3:0.6b）');
+                } else {
+                    showStatus('gen-status', 'error', '请求失败：' + e.message);
+                }
             } finally {
                 showLoading('gen-loading', false);
                 document.getElementById('btn-generate').disabled = false;
@@ -708,6 +723,53 @@
             if (!currentTestcases.length) return;
             navigator.clipboard.writeText(JSON.stringify(currentTestcases, null, 2));
             alert('已复制到剪贴板');
+        }
+
+        // ==================== 导出 Excel ====================
+        async function exportExcel() {
+            if (!currentTestcases.length) {
+                alert('请先生成测试用例');
+                return;
+            }
+
+            const statusEl = document.getElementById('gen-status');
+            statusEl.className = 'status-bar info';
+            statusEl.style.display = 'block';
+            statusEl.textContent = '⏳ 正在生成 Excel 文件...';
+
+            try {
+                const formData = new FormData();
+                formData.append('testcases_json', JSON.stringify(currentTestcases));
+                formData.append('filename', 'testcases_export.xlsx');
+
+                const response = await fetch(API_BASE + '/export/excel', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                if (response.ok) {
+                    // 下载文件
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'testcases_export.xlsx';
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+
+                    statusEl.className = 'status-bar success';
+                    statusEl.textContent = '✅ Excel 文件已下载';
+                } else {
+                    const error = await response.json();
+                    statusEl.className = 'status-bar error';
+                    statusEl.textContent = '❌ 导出失败：' + (error.detail || '未知错误');
+                }
+            } catch (e) {
+                statusEl.className = 'status-bar error';
+                statusEl.textContent = '❌ 请求失败：' + e.message;
+            }
         }
 
         // ==================== 健康检查 ====================
