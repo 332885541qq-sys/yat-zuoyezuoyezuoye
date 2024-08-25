@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     MAX_TESTCASES_PER_REQUEST: int = 20
     DEFAULT_LANGUAGE: str = "zh-CN"  # 测试用例语言
 
+    # ==================== Neo4j 图数据库配置 ====================
+    NEO4J_URI: str = "bolt://localhost:7687"
+    NEO4J_USERNAME: str = "neo4j"
+    NEO4J_PASSWORD: str = "Qwe789456123"
+    NEO4J_DATABASE: str = "neo4j"
+
     # ==================== MCP 配置 ====================
     MCP_SERVER_NAME: str = "testcase-mcp-server"
     MCP_SERVER_HOST: str = "localhost"
