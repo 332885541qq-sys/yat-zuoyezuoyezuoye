@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     SAMPLE_DIR: str = "./data/samples"
     UPLOAD_DIR: str = "./data/uploads"
     EXPORT_DIR: str = "./data/exports"
+    WEB_STATIC_DIR: str = "./src/web/static"
 
     # ==================== CORS ====================
     CORS_ORIGINS: List[str] = ["*"]
@@ -66,3 +67,19 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# ==================== 数据库连接配置（字典形式，供 datasync 模块使用）====================
+MYSQL_CONFIG = {
+    "host": "localhost",
+    "port": 3306,
+    "user": "root",
+    "password": "123456",
+    "database": "mall",
+    "charset": "utf8mb4",
+}
+
+NEO4J_CONFIG = {
+    "uri": "neo4j://localhost:7687",
+    "user": "neo4j",
+    "password": "Qwe789456123",
+}

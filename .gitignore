@@ -19,6 +19,7 @@ env/
 # 向量数据库（数据量大，不纳入版本控制）
 data/vectordb/
 chroma/
+.chromadb/
 
 # 本地模型文件（体积大，不纳入版本控制）
 data/models/
